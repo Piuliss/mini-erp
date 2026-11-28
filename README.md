@@ -266,10 +266,14 @@ for user in User.objects.all():
 
 ### Ventas
 - `GET /api/sales/customers/` - Listar clientes
-- `POST /api/sales/orders/` - Crear orden de venta
+- `POST /api/sales/customers/` - Crear cliente
+- `POST /api/sales/orders/` - Crear orden de venta (`customer` o `customer_id` + `items` obligatorios)
 - `GET /api/sales/orders/` - Listar órdenes
+- `POST /api/sales/order-items/` - Agregar detalle a una orden (`order`, `product`, `quantity`, `unit_price`)
+- `GET /api/sales/order-items/?order_id={id}` - Listar detalles de una orden
 - `POST /api/sales/orders/{id}/confirm/` - Confirmar orden
 - `GET /api/sales/orders/sales_summary/` - Resumen de ventas
+- `GET|POST /api/sales/invoices/` - Facturas de venta
 
 ### Compras
 - `GET /api/purchases/suppliers/` - Listar proveedores
