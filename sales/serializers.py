@@ -23,7 +23,7 @@ class CustomerSerializer(serializers.ModelSerializer):
 
 class SaleOrderItemSerializer(serializers.ModelSerializer):
     """
-    Serializer for SaleOrderItem model
+    Serializer for SaleOrderItem model (also used to add lines via /order-items/).
     """
     product_name = serializers.ReadOnlyField(source='product.name')
     product_sku = serializers.ReadOnlyField(source='product.sku')
@@ -31,10 +31,23 @@ class SaleOrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = SaleOrderItem
         fields = [
-            'id', 'product', 'product_name', 'product_sku', 'quantity',
+            'id', 'order', 'product', 'product_name', 'product_sku', 'quantity',
             'unit_price', 'total_price', 'created_at'
         ]
         read_only_fields = ['id', 'total_price', 'created_at']
+
+    def validate_quantity(self, value):
+        if value < 1:
+            raise serializers.ValidationError('Quantity must be at least 1.')
+        return value
+
+    def validate_unit_price(self, value):
+        # Coerce string/number so qty * unit_price never repeats a str
+        from decimal import Decimal, InvalidOperation
+        try:
+            return value if isinstance(value, Decimal) else Decimal(str(value))
+        except (InvalidOperation, TypeError, ValueError):
+            raise serializers.ValidationError('Unit price must be a valid number.')
 
 
 class SaleOrderItemCreateSerializer(serializers.Serializer):
@@ -74,13 +87,15 @@ class SaleOrderCreateSerializer(serializers.ModelSerializer):
     """
     Serializer for creating sale orders with items
     """
-    customer_id = serializers.IntegerField()
+    customer_id = serializers.IntegerField(required=False)
+    # Alias accepted by students/Swagger clients that send "customer" instead of customer_id
+    customer = serializers.IntegerField(required=False, write_only=True)
     items = SaleOrderItemCreateSerializer(many=True)
 
     class Meta:
         model = SaleOrder
         fields = [
-            'id', 'customer_id', 'order_date', 'delivery_date', 'notes', 'items'
+            'id', 'customer_id', 'customer', 'order_date', 'delivery_date', 'notes', 'items'
         ]
         read_only_fields = ['id']
 
@@ -88,6 +103,21 @@ class SaleOrderCreateSerializer(serializers.ModelSerializer):
         if not value:
             raise serializers.ValidationError('At least one item is required.')
         return value
+
+    def validate(self, attrs):
+        customer_id = attrs.get('customer_id')
+        customer = attrs.pop('customer', None)
+        if customer_id is None and customer is not None:
+            attrs['customer_id'] = customer
+        elif customer_id is None and customer is None:
+            raise serializers.ValidationError(
+                {'customer_id': 'This field is required.'}
+            )
+        if not Customer.objects.filter(pk=attrs['customer_id']).exists():
+            raise serializers.ValidationError(
+                {'customer_id': 'Customer not found.'}
+            )
+        return attrs
 
     def create(self, validated_data):
         items_data = validated_data.pop('items')

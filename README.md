@@ -158,7 +158,7 @@ curl -X GET $BASE_URL/api/sales/orders/ \
   -H 'Content-Type: application/json' \
   -H "Authorization: Bearer $TOKEN"
 
-# 2. Crear orden de venta
+# 2. Crear orden de venta (customer o customer_id; items obligatorios)
 curl -X POST $BASE_URL/api/sales/orders/ \
   -H 'Content-Type: application/json' \
   -H "Authorization: Bearer $TOKEN" \
@@ -176,7 +176,23 @@ curl -X POST $BASE_URL/api/sales/orders/ \
     ]
   }'
 
-# 3. Confirmar orden
+# 3. Agregar detalle a una orden existente
+curl -X POST $BASE_URL/api/sales/order-items/ \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{
+    "order": 1,
+    "product": 1,
+    "quantity": 1,
+    "unit_price": "99.99"
+  }'
+
+# 4. Listar detalles de una orden
+curl -X GET "$BASE_URL/api/sales/order-items/?order_id=1" \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN"
+
+# 5. Confirmar orden
 curl -X POST $BASE_URL/api/sales/orders/1/confirm/ \
   -H 'Content-Type: application/json' \
   -H "Authorization: Bearer $TOKEN"

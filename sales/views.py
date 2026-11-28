@@ -178,7 +178,13 @@ class SaleOrderItemViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return SaleOrderItem.objects.all().order_by('-created_at')
+        queryset = SaleOrderItem.objects.select_related(
+            'order', 'product'
+        ).order_by('-created_at')
+        order_id = self.request.query_params.get('order_id') or self.request.query_params.get('order')
+        if order_id:
+            queryset = queryset.filter(order_id=order_id)
+        return queryset
 
 
 class InvoiceViewSet(viewsets.ModelViewSet):

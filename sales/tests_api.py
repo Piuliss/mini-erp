@@ -64,6 +64,89 @@ class SaleOrderCreateAPITest(APITestCase):
         response = self.client.post(self.url, payload, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_create_accepts_customer_alias(self):
+        """Clients/Swagger often send customer instead of customer_id."""
+        payload = {
+            "customer": self.customer.id,
+            "order_date": date.today().isoformat(),
+            "items": [
+                {
+                    "product": self.product.id,
+                    "quantity": 1,
+                    "unit_price": "120.00",
+                }
+            ],
+        }
+        response = self.client.post(self.url, payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data["customer_id"], self.customer.id)
+
+
+class SaleOrderItemAPITest(APITestCase):
+    def setUp(self):
+        role = Role.objects.create(name="Administrator")
+        self.user = User.objects.create_user(
+            username="itemadmin",
+            email="itemadmin@test.com",
+            password="testpass123",
+            role=role,
+        )
+        self.customer = Customer.objects.create(name="Cliente", email="c2@test.com")
+        category = Category.objects.create(name="Cat2")
+        self.product = Product.objects.create(
+            name="Prod2",
+            sku="P-2",
+            category=category,
+            price=Decimal("50.00"),
+            stock_quantity=20,
+            created_by=self.user,
+        )
+        self.order = SaleOrder.objects.create(
+            customer=self.customer,
+            order_date=date.today(),
+            created_by=self.user,
+        )
+        self.client.force_authenticate(user=self.user)
+        self.url = reverse("saleorderitem-list")
+
+    def test_create_order_item_on_existing_order(self):
+        payload = {
+            "order": self.order.id,
+            "product": self.product.id,
+            "quantity": 2,
+            "unit_price": "50.00",
+        }
+        response = self.client.post(self.url, payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data["order"], self.order.id)
+        self.assertEqual(Decimal(response.data["total_price"]), Decimal("100.00"))
+        self.order.refresh_from_db()
+        self.assertEqual(Decimal(self.order.subtotal), Decimal("100.00"))
+
+    def test_create_order_item_requires_order(self):
+        payload = {
+            "product": self.product.id,
+            "quantity": 1,
+            "unit_price": "50.00",
+        }
+        response = self.client.post(self.url, payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("order", response.data)
+
+    def test_filter_order_items_by_order_id(self):
+        from sales.models import SaleOrderItem
+        SaleOrderItem.objects.create(
+            order=self.order,
+            product=self.product,
+            quantity=1,
+            unit_price=Decimal("50.00"),
+        )
+        response = self.client.get(self.url, {"order_id": self.order.id})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        results = response.data["results"] if isinstance(response.data, dict) else response.data
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["order"], self.order.id)
+
 
 class InvoicePaymentAPITest(APITestCase):
     def setUp(self):
